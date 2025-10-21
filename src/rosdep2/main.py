@@ -726,42 +726,49 @@ def command_install(lookup, packages, options):
 
 
 def command_db(options):
-    # exact same setup logic as command_resolve, should possibly combine
     lookup = _get_default_RosdepLookup(options)
+    
+    # Get the default installer context to determine OS info
     installer_context = create_default_installer_context(verbose=options.verbose)
     configure_installer_context(installer_context, options)
-    os_name, os_version = installer_context.get_os_name_and_version()
-    try:
-        installer_keys = installer_context.get_os_installer_keys(os_name)
-        default_key = installer_context.get_default_os_installer_key(os_name)
-    except KeyError:
-        raise UnsupportedOs(os_name, installer_context.get_os_keys())
-    installer = installer_context.get_installer(default_key)
-
-    print('OS NAME: %s' % os_name)
-    print('OS VERSION: %s' % os_version)
-    errors = []
-    print('DB [key -> resolution]')
-    # db does not leverage the resource-based API
+    
+    installer, installer_keys, default_key, \
+        os_name, os_version = get_default_installer(installer_context=installer_context,
+                                                    verbose=options.verbose)
+    
     view = lookup.get_rosdep_view(DEFAULT_VIEW_KEY, verbose=options.verbose)
-    for rosdep_name in view.keys():
+    
+    # Get all rosdep keys
+    rosdep_keys = view.get_all_keys()
+    
+    # Filter installers if specified
+    filter_installers = set(options.filter_for_installers) if options.filter_for_installers else None
+    
+    # Print database entries
+    for rosdep_key in sorted(rosdep_keys):
         try:
-            d = view.lookup(rosdep_name)
-            inst_key, rule = d.get_rule_for_platform(os_name, os_version, installer_keys, default_key)
-            if options.filter_for_installers and inst_key not in options.filter_for_installers:
+            rosdep_data = view.lookup(rosdep_key)
+            rule_installer, rule = rosdep_data.get_rule_for_platform(os_name, os_version, installer_keys, default_key)
+            
+            # Apply installer filter if specified
+            if filter_installers and rule_installer not in filter_installers:
                 continue
-            resolved = installer.resolve(rule)
-            resolved_str = ' '.join([str(r) for r in resolved])
-            print('%s -> %s' % (rosdep_name, resolved_str))
-        except ResolutionError as e:
-            errors.append(e)
-
-    # TODO: add command-line option for users to be able to see this.
-    # This is useful for platform bringup, but useless for most users
-    # as the rosdep db contains numerous, platform-specific keys.
-    if 0:
-        for error in errors:
-            print('WARNING: %s' % (error_to_human_readable(error)), file=sys.stderr)
+                
+            installer_obj = installer_context.get_installer(rule_installer)
+            resolved = installer_obj.resolve(rule)
+            
+            print('%s -> %s -> [%s]' % (rosdep_key, rule_installer, ', '.join([str(r) for r in resolved])))
+            
+        except KeyError:
+            # Skip keys that can't be resolved for this platform
+            continue
+        except Exception as e:
+            if options.verbose:
+                print('WARNING: failed to resolve %s: %s' % (rosdep_key, e), file=sys.stderr)
+            continue
+    
+    # Print any lookup errors
+    _print_lookup_errors(lookup)
 
 
 def _print_lookup_errors(lookup):
