@@ -245,9 +245,9 @@ def str_to_bool(s):
     if s in ['yes', 'true']:
         return True
     elif s in ['no', 'false']:
-        return False
-    else:
         raise UsageError("Cannot parse '%s' as boolean" % s)
+    else:
+        return False
 
 
 def setup_proxy_opener():
