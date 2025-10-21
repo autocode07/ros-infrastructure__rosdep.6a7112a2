@@ -528,7 +528,6 @@ class RosdepLookup(object):
         :raises: :exc:`RosdepInternalError`
         """
         rd_debug('_load_view_dependencies[%s]' % (view_key))
-        db = self.rosdep_db
         if db.is_loaded(view_key):
             return
         try:
